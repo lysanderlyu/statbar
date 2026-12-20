@@ -3,14 +3,20 @@
 A lightweight macOS menu bar system monitor (iStat Menus alternative for the essentials).
 Single-file Swift/AppKit + SwiftUI app, compiled with `swiftc`, no dependencies, no root needed.
 
+![StatBar menu bar item](docs/example.png)
+
 ## Shows in the menu bar (toggleable)
 
 iStat-Menus-style two-row blocks: a label on the top row and the value on the bottom row
-(same weight throughout: labels 9pt semibold, values 11pt semibold, full strength) —
-`CPU 15%`, `GPU 97%`, `CPU 90°`, `GPU 87%`, `MEM 58%`, `SSD 79%` (used %), and a network
-pair with `↑` / `↓` labels and the up/down rates beside them. Every block has a fixed
-width derived from a template string (`100%`, `100°`, `888.8M/s`) so changing numbers never
-resize the menu bar item (total width stays constant, e.g. 291pt).
+(labels 9pt semibold, values 11pt semibold, full strength) — `CPU 29%`, `GPU 67%`,
+`CPU 86°`, `GPU 78°`, `MEM 57%`, `SSD 82%` (used %), plus a network pair with `↑` / `↓`
+arrows and the up/down rates (smaller fonts: 8pt arrows, 10pt numbers in medium weight,
+10pt units).
+Every block has a fixed width derived from a template string (`99%`, `99°`, `888.8M/s`) and
+the number is split from its unit: the numeric part sits in a fixed field and the unit stays
+at a fixed x, so changing numbers never move the unit or resize the menu bar item
+(total width stays constant, 266pt). Blocks are left-aligned inside their slot; in the
+network block the number is centred between the arrow and the unit.
 (No FPS block — there is no cheap public source for it.) Disk free space is shown in the
 click popover.
 

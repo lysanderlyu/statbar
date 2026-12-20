@@ -1,5 +1,4 @@
 .build/
-*.png
 *.o
 *.dSYM/
 .DS_Store
