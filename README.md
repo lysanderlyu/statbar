@@ -9,9 +9,9 @@ Single-file Swift/AppKit + SwiftUI app, compiled with `swiftc`, no dependencies,
 
 iStat-Menus-style two-row blocks: a label on the top row and the value on the bottom row
 (labels 9pt semibold, values 11pt semibold, full strength) — `CPU 29%`, `GPU 67%`,
-`CPU 86°`, `GPU 78°`, `MEM 57%`, `SSD 82%` (used %), plus a network pair with `↑` / `↓`
-arrows and the up/down rates (smaller fonts: 8pt arrows, 10pt numbers in medium weight,
-10pt units).
+`CPU 86°`, `GPU 78°`, `FPS 144` (display refresh rate), `MEM 57%`, `SSD 82%` (used %),
+plus a network pair with `↑` / `↓` arrows and the up/down rates (smaller fonts: 8pt arrows,
+10pt numbers in medium weight, 10pt units).
 Every block has a fixed width derived from a template string (`99%`, `99°`, `888.8M/s`) and
 the number is split from its unit: the numeric part sits in a fixed field and the unit stays
 at a fixed x, so changing numbers never move the unit or resize the menu bar item
@@ -27,6 +27,7 @@ click popover.
 | GPU usage | `IOAccelerator` → `PerformanceStatistics` → `Device Utilization %` |
 | CPU temperature | SMC keys via IOKit `AppleSMC` (`Tc0a/Tc0b/Tc0x/Tc0z`, falls back to `Tp*`, `TC0P/TC0D`) |
 | GPU temperature | private `IOHIDEventSystemClient` sensors (`GPU MTR Temp Sensor*`, page 0xff00 usage 5), SMC `Tg*` as fallback |
+| FPS (display refresh rate) | `CVDisplayLink` vsync callback count (CoreVideo), sampled once per tick |
 | Disk free | `statfs("/System/Volumes/Data")` |
 
 The click-popover adds: network totals since launch, per-core CPU bars, GPU memory in use,

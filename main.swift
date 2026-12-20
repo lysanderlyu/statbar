@@ -2,6 +2,7 @@ import Cocoa
 import SwiftUI
 import IOKit
 import ServiceManagement
+import CoreVideo
 
 // =====================================================================
 //  StatBar — lightweight macOS menu bar system monitor
@@ -231,6 +232,53 @@ final class IOHIDTempReader {
 
 // MARK: - Formatters
 
+// MARK: - Display link FPS counter
+
+/// Counts CVDisplayLink vsync callbacks to report the display's current frame rate
+/// (60 on the M1 Air, 120 on ProMotion / VRR displays when running at the higher rate).
+final class FPSReader {
+    private var link: CVDisplayLink?
+    private let lock = NSLock()
+    private var ticks: UInt64 = 0
+    private var lastTicks: UInt64 = 0
+    private var lastTime: Double = 0
+
+    init() {
+        var l: CVDisplayLink?
+        if CVDisplayLinkCreateWithActiveCGDisplays(&l) == kCVReturnSuccess, let l = l {
+            CVDisplayLinkSetOutputHandler(l) { [weak self] _, _, _, _, _ in
+                guard let self = self else { return kCVReturnSuccess }
+                self.lock.lock()
+                self.ticks &+= 1
+                self.lock.unlock()
+                return kCVReturnSuccess
+            }
+            link = l
+            CVDisplayLinkStart(l)
+        }
+        lastTime = ProcessInfo.processInfo.systemUptime
+    }
+
+    deinit {
+        if let link = link { CVDisplayLinkStop(link) }
+    }
+
+    /// Frames per second since the previous call (nil until two calls are a moment apart).
+    func fps() -> Int? {
+        guard link != nil else { return nil }
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        let t = ticks
+        lock.unlock()
+        let dt = now - lastTime
+        let d = t &- lastTicks
+        guard dt > 0.2 else { return nil }
+        lastTicks = t
+        lastTime = now
+        return Int((Double(d) / dt).rounded())
+    }
+}
+
 // MARK: - Stats snapshot
 
 struct Stats {
@@ -242,6 +290,7 @@ struct Stats {
     var coreUsage: [Double] = []
     var gpuUsage: Int? = nil
     var gpuMem: UInt64? = nil
+    var fps: Int? = nil
     var memUsed: UInt64 = 0
     var memTotal: UInt64 = 0
     var cpuTemp: Double? = nil
@@ -256,6 +305,7 @@ struct Stats {
 final class Sampler {
     private let smc = SMCReader()
     private let hid = IOHIDTempReader()
+    private let fpsReader = FPSReader()
 
     private var prevTicks: [(user: UInt32, system: UInt32, idle: UInt32, nice: UInt32)] = []
     private var prevNet: (rx: UInt64, tx: UInt64) = (0, 0)
@@ -317,6 +367,9 @@ final class Sampler {
             s.gpuUsage = gpu.util
             s.gpuMem = gpu.mem
         }
+
+        // --- FPS (display refresh rate) ---
+        s.fps = fpsReader.fps()
 
         // --- Memory ---
         let mem = Self.readMemory()
@@ -465,6 +518,7 @@ final class AppModel: ObservableObject {
     @Published var showTemp: Bool { didSet { save("showTemp", showTemp) } }
     @Published var showDisk: Bool { didSet { save("showDisk", showDisk) } }
     @Published var showMemory: Bool { didSet { save("showMemory", showMemory) } }
+    @Published var showFPS: Bool { didSet { save("showFPS", showFPS) } }
     @Published var interval: Double { didSet { save("interval", interval); if oldValue != interval { restartTimer() } } }
     @Published var launchAtLogin: Bool { didSet { applyLoginItem(launchAtLogin) } }
     @Published var loginItemMessage: String? = nil
@@ -486,6 +540,7 @@ final class AppModel: ObservableObject {
         showTemp = d.object(forKey: "showTemp") as? Bool ?? true
         showDisk = d.object(forKey: "showDisk") as? Bool ?? true
         showMemory = d.object(forKey: "showMemory") as? Bool ?? true
+        showFPS = d.object(forKey: "showFPS") as? Bool ?? true
         let saved = d.object(forKey: "interval") as? Double ?? 1.0
         interval = [1.0, 2.0, 5.0].contains(saved) ? saved : 1.0
         if freshInstallOrOldSettings {
@@ -577,6 +632,9 @@ final class AppModel: ObservableObject {
         if showTemp {
             blocks.append(.stat(label: "CPU", value: s.cpuTemp.map { String(format: "%.0f°", $0) } ?? "—", template: "99°"))
             if showGPU { blocks.append(.stat(label: "GPU", value: s.gpuTemp.map { String(format: "%.0f°", $0) } ?? "—", template: "99°")) }
+        }
+        if showFPS, let fps = s.fps {
+            blocks.append(.stat(label: "FPS", value: "\(fps)", template: "120"))
         }
         if showMemory, s.memTotal > 0 {
             let frac = Double(s.memUsed) / Double(s.memTotal)
@@ -927,6 +985,9 @@ struct PopoverView: View {
                 HStack(spacing: 14) {
                     Toggle("GPU", isOn: $model.showGPU)
                     Toggle("Temp", isOn: $model.showTemp)
+                    Toggle("FPS", isOn: $model.showFPS)
+                }
+                HStack(spacing: 14) {
                     Toggle("Memory", isOn: $model.showMemory)
                     Toggle("Disk", isOn: $model.showDisk)
                 }
@@ -1108,6 +1169,7 @@ func runDump() {
         print("net:  ↓ \(fmtRate(s.downloadBps))  ↑ \(fmtRate(s.uploadBps))  total ↓\(fmtBytes(s.totalRx)) ↑\(fmtBytes(s.totalTx))")
         print(String(format: "cpu:  %.1f%%  cores=%@", s.cpuUsage * 100, s.coreUsage.map { String(format: "%.0f", $0 * 100) }.joined(separator: " ")))
         print("gpu:  \(s.gpuUsage.map { "\($0)%" } ?? "unavailable")  mem=\(s.gpuMem.map { fmtBytes($0) } ?? "-")")
+        print("fps:  \(s.fps.map { "\($0)" } ?? "-")")
         print("mem:  \(fmtBytes(s.memUsed)) / \(fmtBytes(s.memTotal))")
         print("temp: cpu=\(s.cpuTemp.map { String(format: "%.1f", $0) } ?? "-") gpu=\(s.gpuTemp.map { String(format: "%.1f", $0) } ?? "-") batt=\(s.batteryTemp.map { String(format: "%.1f", $0) } ?? "-")")
         print("disk: free \(fmtDiskBytes(UInt64(s.diskFree))) / \(fmtDiskBytes(UInt64(s.diskTotal)))")

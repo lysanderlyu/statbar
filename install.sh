@@ -32,7 +32,7 @@ cp "Info.plist" "$APP_DIR/Contents/Info.plist"
 
 swiftc -swift-version 5 -O "main.swift" \
   -o "$APP_DIR/Contents/MacOS/$APP_NAME.new" \
-  -framework Cocoa -framework SwiftUI -framework IOKit -framework ServiceManagement
+  -framework Cocoa -framework SwiftUI -framework IOKit -framework ServiceManagement -framework CoreVideo
 
 mv "$APP_DIR/Contents/MacOS/$APP_NAME.new" "$APP_DIR/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_DIR/Contents/MacOS/$APP_NAME"
